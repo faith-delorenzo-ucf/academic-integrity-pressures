@@ -1,0 +1,159 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Pressure Is On</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:white; color:#20242a; font:1rem/1.55 system-ui,sans-serif }
+main { max-width:64rem; padding:clamp(.75rem,3vw,2.25rem); margin:auto }
+h1,h2,p { margin:0 }
+h1 { font:900 italic clamp(2.5rem,6vw,4.25rem)/1.1 Georgia,serif; letter-spacing:-.05em }
+header p { max-width:74ch; margin:.6rem 0 1.25rem }
+.board { --tone:#45505e; --wash:#f4f5f7; border:2px solid #353b44; border-radius:.8rem; padding:0 0 1rem; text-align:center }
+.board[data-stage="1"] { --tone:#185f78; --wash:#edf6f9 }
+.board[data-stage="2"] { --tone:#895300; --wash:#fff5dd }
+.board[data-stage="3"] { --tone:#953a24; --wash:#fff0e9 }
+.board[data-stage="4"] { --tone:#812f50; --wash:#fbedf2 }
+.gauge { background:var(--tone); color:white; padding:1rem clamp(.75rem,3vw,2rem); border-radius:.6rem .6rem 0 0; text-align:left }
+.gaugetop { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.25rem 1rem }
+.gaugetop h2 { font:700 1.45rem/1.3 Georgia,serif }
+#count { font-weight:700 }
+.segments { display:flex; gap:4px; margin-top:.65rem }
+.segments i { flex:1; height:1rem; border:2px solid white; border-radius:2px }
+.segments .on { background:white }
+.group { font-size:.94rem; font-weight:700; margin:.8rem 0 .45rem }
+.outer { display:flex; gap:.65rem; justify-content:space-between; margin:0 clamp(.6rem,4vw,3rem) }
+.island { max-width:44rem; margin:.9rem auto; padding:.5rem 1.6rem 1rem; border-radius:2rem; border:1px solid #616871; background:var(--wash) }
+.island .group { margin:.2rem 0 .6rem }
+.core { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,13rem) minmax(0,1fr); align-items:center; gap:.8rem }
+.stack { display:grid; gap:.65rem }
+canvas { display:block; width:100%; height:auto; margin:auto }
+button { font:inherit; font-weight:650; color:#20242a; background:white; border:2px solid #515861; border-radius:.55rem; padding:.5rem .85rem; min-height:44px; overflow-wrap:anywhere; cursor:pointer }
+button:hover { text-decoration:underline }
+button[aria-pressed=true] { color:white; background:var(--tone); border-color:var(--tone) }
+button:focus-visible { outline:3px solid #111; outline-offset:3px; box-shadow:0 0 0 3px white }
+.icon { display:inline-block; min-width:1em; margin-right:.25rem }
+.bubble { position:relative; background:white; border:2px solid #353b44; border-radius:1rem 1rem 1rem .15rem; padding:.65rem 1rem; max-width:33em; margin:0 auto .5rem; font:italic 600 1.15rem/1.4 Georgia,serif }
+.boardfooter { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin:1rem 0 }
+.boardfooter p { max-width:64ch }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+@media(max-width:48rem) {
+ .island { margin:.85rem .65rem; padding:.7rem; border-radius:1rem }
+ .core { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+ canvas { grid-column:1/-1; grid-row:1; max-width:9rem }
+ .outer { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-width:24rem) {
+ .core,.outer { grid-template-columns:minmax(0,1fr) }
+ .core,.stack { gap:.5rem }
+ canvas { max-width:8rem }
+}
+@media(forced-colors:active) {
+ button:focus-visible { outline-color:Highlight }
+ .segments i { forced-color-adjust:none; border-color:CanvasText; background:Canvas }
+ .segments .on { background:CanvasText }
+}
+
+.feeling { margin:.4rem auto .8rem }
+</style><main><header><h1>The Pressure Is On</h1><p>Seven problems down. Three to go. Then a text pops up: “Want my answers?” The assignment requires independent work and gives credit for each correct answer. Select pressures to hear Alex’s thoughts. Select a pressure again to remove it.</p></header>
+<section class="board" aria-label="Alex’s pressure map"><div class="gauge"><div class="gaugetop"><h2>Pressure load</h2><span id="count"></span></div><div class="segments" role="meter" id="load" aria-label="Pressure load" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0"></div></div><h2 class="group">External pressures</h2><div class="outer" id="top"></div><section class="island" aria-label="Internal pressures"><h2 class="group">Internal pressures</h2><p class="bubble" id="quote"></p><p class="feeling" id="feeling"></p><div class="core"><div class="stack" id="left"></div><canvas id="art" width="280" height="280" role="img"></canvas><div class="stack" id="right"></div></div></section><div class="outer" role="group" aria-label="More external pressures" id="bottom"></div></section><div class="boardfooter"><button id="reset">Clear pressures</button></div>
+<div class="sr" role="status" aria-atomic="true" id="status"></div></main><script>
+const pressures=[
+ ['top','Family expectations','Mom’s gonna ask how I did. She always asks.','glances to the side'],
+ ['top','Scholarship renewal','Wait. What GPA do I need to keep my scholarship?','looks up, trying to remember'],
+ ['left','Perfectionism','I know seven are right. Those three blanks are bugging me.','squints at the unfinished work'],
+ ['left','Exhaustion','Did I just read that line twice? Three times?','struggles to keep their eyes open'],
+ ['right','Self-doubt','Hang on. What if the seven I did are wrong too?','raises one eyebrow at the screen'],
+ ['right','Fear of failure','What if this is the grade that tanks my average?','widens their eyes'],
+ ['bottom','Peer pressure','They can see I read it. Now they’re waiting.','looks toward the buzzing phone'],
+ ['bottom','Work schedule','Of all the nights to get stuck closing.','checks the clock']];
+// Each outside demand can combine with any of the four internal pressures.
+const outside={
+ 0:['Mom’s going to ask what I got.', 'uneasy', 'the conversation at home'],
+ 1:['I need that scholarship next term.', 'anxious', 'keeping the scholarship'],
+ 6:['Everyone in the chat is waiting for my reply.', 'self-conscious', 'fitting in with the group'],
+ 7:['My shift ran late. I’ve got ten minutes.', 'rushed', 'the deadline']
+};
+const inside={
+ 2:['All I can see are those three blank spaces. Maybe I could just fill them in from the text.', 'frustrated', 'Alex is treating seven finished problems like a failure. Each correct answer earns credit.'],
+ 3:['I can barely keep my eyes open. One quick look and I could go to bed.', 'impatient', 'Sleep sounds good. Alex can submit the seven finished problems and close the laptop now.'],
+ 4:['What if my seven are wrong? Seeing one of their answers would settle it.', 'uncertain', 'A classmate’s answer might be wrong, too. Alex can check the steps against the worked example in the course notes.'],
+ 5:['If I mess this up, what does that say about me? Maybe I should take the answers just this once.', 'afraid', 'Alex is jumping from one grade to a verdict about the future. The seven completed problems still count.']
+};
+function perspective(){
+ const active=[...chosen];
+ const ext=active.filter(i=>outside[i]).pop(), int=active.filter(i=>inside[i]).pop();
+ const e=outside[ext], t=inside[int];
+ return {
+  words:[e?.[0],t?.[0]].filter(Boolean).join(' ') || 'Okay. Three left. Let me try the next one.',
+  feeling:e&&t?'Alex feels '+e[1]+' and '+t[1]+'.':e||t?'Alex feels '+(e||t)[1]+'.':'Alex feels fairly steady.',
+ };
+}
+const chosen=new Set();
+const el=id=>document.getElementById(id);
+const segments=document.querySelector('.segments');
+for(let i=0;i<pressures.length;i++)segments.append(document.createElement('i'));
+function update(announce=true){
+ const n=chosen.size, index=Array.from(chosen).pop();
+ const current=pressures[index];
+ const view=perspective(), words=view.words;
+ el('feeling').textContent=view.feeling;
+ const reaction=current?'Alex '+current[3]+'.':'Alex sits upright at the laptop.';
+ el('load').setAttribute('aria-valuenow',n);
+ const stage=Math.ceil(n/2);
+ const level=['No pressures selected','Light load','Building load','Heavy load','Very heavy load'][stage];
+ const summary=level+' · '+n+' of 8';
+ document.querySelector('.board').dataset.stage=stage;
+ el('count').textContent=summary;
+ el('load').setAttribute('aria-valuetext',summary);
+ Array.from(segments.children).forEach((bar,i)=>bar.classList.toggle('on',i<n));
+ el('quote').textContent='“'+words+'”';
+ const posture=n>=4?' Alex hunches over the laptop and frowns.':'';
+ el('art').setAttribute('aria-label',reaction+posture);
+ if(announce) el('status').textContent=summary+'. '+view.feeling+' '+reaction+posture+' Alex thinks, “'+words+'”';
+ drawAlex(n,index);
+}
+pressures.forEach(([zone,name],index)=>{
+ const button=document.createElement('button');
+ button.className='tag';
+ const icon=document.createElement('span');
+ icon.className='icon';icon.setAttribute('aria-hidden','true');icon.textContent='+';
+ button.append(icon,name);
+ button.setAttribute('aria-label',(['left','right'].includes(zone)?'Internal':'External')+' pressure: '+name);
+ button.setAttribute('aria-pressed','false');
+ button.onclick=()=>{
+  if(chosen.has(index))chosen.delete(index);else chosen.add(index);
+  button.setAttribute('aria-pressed',String(chosen.has(index)));icon.textContent=chosen.has(index)?'✓':'+';update();
+ };
+ el(zone).append(button);
+});
+el('reset').onclick=()=>{chosen.clear();document.querySelectorAll('.tag').forEach(b=>{b.setAttribute('aria-pressed','false');b.firstChild.textContent='+'});update()};
+const ctx=el('art').getContext('2d');
+function shape(path,fill){const p=new Path2D(path);if(fill){ctx.fillStyle=fill;ctx.fill(p)}ctx.stroke(p)}
+const brows=['M91 93 Q99 89 107 93 M133 92 Q140 88 148 91','M92 91 Q100 84 108 91 M133 91 Q140 84 148 90','M93 92 L108 97 M133 97 L148 92','M92 98 L108 99 M133 99 L148 98','M92 88 Q100 79 109 88 M133 97 L148 95','M92 88 Q100 82 108 86 M132 86 Q139 82 148 88','M92 96 L108 93 M134 93 L148 95','M92 94 L108 91 M134 91 L147 93'];
+function drawAlex(n,index){
+ ctx.clearRect(0,0,280,280);ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=5;ctx.strokeStyle='#25342f';
+ ctx.save();ctx.translate(0,n*1.4);
+shape('M31 230 Q31 172 83 159 L139 158 Q189 157 203 227 Z','#e9ae34');
+shape('M81 162 L103 148 L132 148 L156 162 Q146 187 116 192 Q94 182 81 162Z','#ffd670');
+shape('M101 131 L102 159 Q113 181 132 159 L133 127 Z','#b97653');
+shape('M68 85 Q64 40 118 39 Q170 40 163 96 L158 120 Q147 151 119 152 Q82 147 76 119 Q60 124 57 106 Q55 93 70 94Z','#cc916a');
+shape('M68 97 Q51 94 56 76 Q45 64 58 54 Q56 39 72 36 Q74 22 91 26 Q102 12 117 23 Q133 12 144 26 Q168 23 169 40 Q188 55 170 69 Q163 83 148 70 Q132 84 118 70 Q99 85 90 76 L77 100 Z','#38463c');
+
+ shape(brows[index]||'M92 94 Q100 90 108 94 M133 94 Q140 90 148 94');
+ const gaze=[-6,0,0,0,-2,0,7,7][index]||0;
+ if(index===3||index===2)shape(index===3?'M94 106 Q100 111 108 106 M132 106 Q139 111 146 106':'M96 105 L108 103 M133 103 L145 105');
+ else {
+  const y=index===1||index===7?99:104;
+  for(const x of [102,140]){ctx.beginPath();ctx.ellipse(x+gaze,y,index===5?4:3,index===5?7:4,0,0,Math.PI*2);ctx.fillStyle='#25342f';ctx.fill()}
+ }
+ shape('M121 106 L118 116 L125 116');
+ shape(n===0?'M110 128 Q120 135 132 125':n<4?'M109 129 Q119 127 131 128':'M110 132 Q121 121 133 130');
+ ctx.restore();
+shape('M51 239 L222 239 L214 247 L60 247Z','#79928d');shape('M95 238 L80 169 Q79 163 87 163 L223 163 Q229 163 228 170 L214 238 Z','#91b9ba');
+shape('M157 184 L161 193 L170 194 L163 201 L164 209 L156 205 L148 209 L150 200 L144 194 L153 193 Z','#ffe393');shape('M182 218 L198 214','#f5e7bd');
+
+ if(index===6){shape('M222 209 L245 206 L250 239 L226 242Z','#ffd670');shape('M252 209 L257 205 M254 217 L261 216')}
+ if(index===7){ctx.beginPath();ctx.arc(213,61,18,0,Math.PI*2);ctx.fillStyle='#fff8dd';ctx.fill();ctx.stroke();shape('M213 49 L213 61 L223 65')}
+ if(n>=3)shape('M48 76 L37 69 M47 87 L32 86');
+ if(n>=6)shape('M176 43 L182 33 M184 53 L197 47');
+}
+update(false);
+</script></html>
